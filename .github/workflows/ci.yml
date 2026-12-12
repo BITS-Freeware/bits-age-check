@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    # The decision logic has no Apple dependency, so it is tested on Linux.
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    container: swift:6.1
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+
+  apple:
+    # Builds the Apple glue against the real SDKs, with the newest Xcode on the image.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-26' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          xcode="$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)"
+          [ -n "$xcode" ] && echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV" && export DEVELOPER_DIR="$xcode/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Test on macOS
+        run: swift test
+      - name: Build for iOS
+        run: xcodebuild build -scheme bits-age-check -destination 'generic/platform=iOS' -quiet
+      - name: Build for iOS Simulator
+        run: xcodebuild build -scheme bits-age-check -destination 'generic/platform=iOS Simulator' -quiet
