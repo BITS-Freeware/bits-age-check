@@ -1,2 +1,60 @@
-# bits-age-check
-One shared Declared Age Range check for iPhone, iPad, and Mac apps under the state app store age laws
+# BITS Age Check
+
+One shared check that Bristlecone IT Services iPhone, iPad, and Mac apps use to meet the state app store age laws (Texas since June 4, 2026; Alabama and California from January 1, 2027; Utah and Louisiana later). It asks Apple, never a list of states, so new states work when Apple turns them on.
+
+## What It Does
+
+1. On an OS without Apple's age API, it does nothing.
+2. It asks Apple whether a check is required for this person (`requiredRegulatoryFeatures` on 26.4 and later, `isEligibleForAgeFeatures` on 26.2 and 26.3), with a 10-second deadline.
+3. Where it is required, it asks for the age range with gates 13, 16, and 18, and reads the category (under 13, 13 to 15, 16 to 17, 18 and over) and whether a parent set it.
+4. It applies the app's rule and returns full access, server features off, or blocked.
+5. It keeps nothing but the rule, a yes-or-no result, and the date. The age range is never written to disk, sent anywhere, or logged. It asks Apple again only after a year, or when the app calls `forgetStoredResult()`.
+
+| What Apple answered | Rule `none` | Rule `serverFeaturesOffUnder13` | Rule `blockUnder18` |
+| --- | --- | --- | --- |
+| No check required here | Full | Full | Full |
+| Under 13 | Full | Server features off | Blocked |
+| 13 to 17 | Full | Full | Blocked |
+| 18 and over | Full | Full | Full |
+| Declined to share | Full | Server features off | Blocked |
+| Age request failed (not stored; asks again next launch) | Full | Server features off | Blocked |
+| Eligibility question failed (not stored; asks again next launch) | Full | Full | Full |
+
+## Requirements
+
+- Xcode 26.5 or later (iOS, iPadOS, and macOS 26.5 SDKs), so the 26.5 `confirmed` value is handled.
+- The app runs on iOS 17 or macOS 14 or later. The check itself runs on 26.2 and later; earlier systems get full access.
+- The **Declared Age Range** capability on the app target (entitlement `com.apple.developer.declared-age-range`). The App ID needs the same capability in the Apple Developer portal.
+
+## Adopting
+
+Add the package (Xcode: File, Add Package Dependencies), link the `AgeCheck` product, and turn on the Declared Age Range capability. At launch, once a window is on screen, create one `AgeCheck` with your app's rule and run it from the frontmost view controller (iPhone and iPad) or the key window (Mac). Act on `decision.access`: `.full` changes nothing, `.serverFeaturesOff` hides sign-in, sync, and anything else that talks to our servers, and `.blocked` shows a "not available" screen. Apps with server accounts also send `await AppAccountLink.appTransactionID()` at sign-in and handle `RESCIND_CONSENT` on the server ([docs/RESCIND_CONSENT.md](docs/RESCIND_CONSENT.md)). When Legal marks a release significant, gate the new feature with `SignificantUpdate`.
+
+```swift
+import AgeCheck
+
+let ageCheck = AgeCheck(rule: .serverFeaturesOffUnder13)
+let decision = await ageCheck.run(from: rootViewController)   // NSWindow on the Mac
+model.serverFeaturesEnabled = decision.access == .full
+```
+
+```swift
+let update = SignificantUpdate(id: "2.0-shared-lists", description: "This update adds shared lists that sync with family members.")
+switch await update.requirement() {
+case .none: sharedLists.enabled = true
+case .adultAcknowledgment: try? await update.showAcknowledgment(in: windowScene); sharedLists.enabled = true
+case .parentalConsent, .unavailable:
+    sharedLists.enabled = update.isApproved
+    if !update.isApproved { try? await update.askParent(from: rootViewController) }
+}
+// For the app's lifetime:
+Task { for await approved in update.parentResponses() where approved { sharedLists.enabled = true } }
+```
+
+## Testing
+
+`swift test` runs the decision logic anywhere, Linux included. On a device in Developer Mode, Settings, then Developer, then Sandbox Apple Account, then Manage, then Age Assurance picks each age range and significant-change answer (Apple's "Testing age assurance in sandbox").
+
+## License
+
+MIT. See [LICENSE](LICENSE).
