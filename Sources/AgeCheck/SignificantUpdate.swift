@@ -53,12 +53,13 @@ public final class SignificantUpdate {
         #if canImport(DeclaredAgeRange)
         guard #available(iOS 26.4, macOS 26.4, *) else { return .none }
         do {
-            let features = try await withDeadline(seconds: 10) {
-                try await AgeRangeService.shared.requiredRegulatoryFeatures
+            // RegulatoryFeature isn't Sendable in every SDK, so only a Requirement leaves the closure.
+            return try await withDeadline(seconds: 10) { () async throws -> Requirement in
+                let features = try await AgeRangeService.shared.requiredRegulatoryFeatures
+                if features.contains(.significantAppChangeRequiresParentalConsent) { return .parentalConsent }
+                if features.contains(.significantAppChangeRequiresAdultNotification) { return .adultAcknowledgment }
+                return .none
             }
-            if features.contains(.significantAppChangeRequiresParentalConsent) { return .parentalConsent }
-            if features.contains(.significantAppChangeRequiresAdultNotification) { return .adultAcknowledgment }
-            return .none
         } catch {
             return .unavailable
         }
@@ -68,9 +69,10 @@ public final class SignificantUpdate {
     }
 
     /// Asks the child to send the approval request to their parent. Returns once the request is sent; the parent's answer
-    /// arrives later through `parentResponses()`.
+    /// arrives later through `parentResponses()`. iPhone and iPad only: the macOS SDK has no significant-update question,
+    /// and the laws that require parental consent cover phones and tablets.
     public func askParent(from anchor: AgeCheckAnchor) async throws {
-        #if canImport(PermissionKit)
+        #if canImport(PermissionKit) && canImport(UIKit)
         guard #available(iOS 26.2, macOS 26.2, *) else { return }
         let question = PermissionQuestion(significantAppUpdateTopic: SignificantAppUpdateTopic(description: description))
         defaults.set(question.id.uuidString, forKey: questionKey)

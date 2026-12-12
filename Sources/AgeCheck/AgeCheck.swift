@@ -89,10 +89,10 @@ public final class AgeCheck {
     @available(iOS 26.2, macOS 26.2, *)
     private func checkRequired() async throws -> Bool {
         if #available(iOS 26.4, macOS 26.4, *) {
-            let features = try await withDeadline(seconds: eligibilityTimeout) {
-                try await AgeRangeService.shared.requiredRegulatoryFeatures
+            // RegulatoryFeature isn't Sendable in every SDK, so only a Bool leaves the closure.
+            return try await withDeadline(seconds: eligibilityTimeout) {
+                try await AgeRangeService.shared.requiredRegulatoryFeatures.contains(.declaredAgeRangeRequired)
             }
-            return features.contains(.declaredAgeRangeRequired)
         }
         return try await withDeadline(seconds: eligibilityTimeout) {
             try await AgeRangeService.shared.isEligibleForAgeFeatures
