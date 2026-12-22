@@ -49,13 +49,19 @@ public final class AgeCheck {
     private func askApple(from anchor: AgeCheckAnchor) async -> AgeCheckOutcome {
         #if canImport(DeclaredAgeRange)
         guard #available(iOS 26.2, macOS 26.2, *) else { return .notRequired }
-        let required: Bool
+        // nil means Apple's eligibility question failed or timed out.
+        let required: Bool?
         do {
             required = try await checkRequired()
         } catch {
-            return .eligibilityUnavailable
+            required = nil
         }
-        guard required else { return .notRequired }
+        // Apple's eligibility answer is always false on macOS, yet California covers Macs and direct downloads, so the
+        // Mac asks every time and only the meaning of declining or failing depends on Apple's answer.
+        if required != true && !Self.asksWhereNotRequired {
+            return required == nil ? .eligibilityUnavailable : .notRequired
+        }
+        let mandatory = required == true
         do {
             let response = try await AgeRangeService.shared.requestAgeRange(
                 ageGates: AgeCategory.ageGates.0, AgeCategory.ageGates.1, AgeCategory.ageGates.2,
@@ -63,10 +69,10 @@ public final class AgeCheck {
             )
             switch response {
             case .declinedSharing:
-                return .declined
+                return mandatory ? .declined : .declinedWhereNotRequired
             case .sharing(let range):
                 guard let category = AgeCategory(lowerBound: range.lowerBound, upperBound: range.upperBound) else {
-                    return .requestFailed
+                    return mandatory ? .requestFailed : .requestFailedWhereNotRequired
                 }
                 return .shared(AgeSignal(
                     category: category,
@@ -74,15 +80,21 @@ public final class AgeCheck {
                     communicationLimits: range.activeParentalControls.contains(.communicationLimits)
                 ))
             @unknown default:
-                return .requestFailed
+                return mandatory ? .requestFailed : .requestFailedWhereNotRequired
             }
         } catch {
-            return .requestFailed
+            return mandatory ? .requestFailed : .requestFailedWhereNotRequired
         }
         #else
         return .notRequired
         #endif
     }
+
+    #if os(macOS)
+    private static let asksWhereNotRequired = true
+    #else
+    private static let asksWhereNotRequired = false
+    #endif
 
     #if canImport(DeclaredAgeRange)
     /// Apple decides which rules apply, never a list of states.

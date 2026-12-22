@@ -26,6 +26,9 @@ public enum AgeCheckPolicy {
     /// - A failed eligibility question gives full access for this launch and nothing is stored. Apple's eligibility call
     ///   has hung and misreported before (Apple Developer Forums 807906, 809829); blocking every adult everywhere when it
     ///   does would be worse than one launch without the check.
+    /// - On a Mac, the package asks even where Apple says no check is required (Apple's eligibility answer is always
+    ///   false on macOS, and California covers Macs). There, declining gives full access and is stored, so the Mac asks
+    ///   again after a year; a failed request gives full access for this launch and stores nothing.
     public static func decide(rule: AgeRule, outcome: AgeCheckOutcome) -> AgeDecision {
         switch outcome {
         case .notRequired:
@@ -38,6 +41,10 @@ public enum AgeCheckPolicy {
             AgeDecision(access: rule.restrictedAccess, reason: .declined)
         case .requestFailed:
             AgeDecision(access: rule.restrictedAccess, reason: .unavailable)
+        case .declinedWhereNotRequired:
+            AgeDecision(access: .full, reason: .declined)
+        case .requestFailedWhereNotRequired:
+            AgeDecision(access: .full, reason: .unavailable)
         }
     }
 
@@ -48,7 +55,9 @@ public enum AgeCheckPolicy {
             AgeCheckRecord(rule: rule, restricted: rule.restricts(signal.category), checkedAt: now)
         case .declined:
             AgeCheckRecord(rule: rule, restricted: rule != .none, checkedAt: now)
-        case .notRequired, .eligibilityUnavailable, .requestFailed:
+        case .declinedWhereNotRequired:
+            AgeCheckRecord(rule: rule, restricted: false, checkedAt: now)
+        case .notRequired, .eligibilityUnavailable, .requestFailed, .requestFailedWhereNotRequired:
             nil
         }
     }

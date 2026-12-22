@@ -6,7 +6,7 @@ One shared check that Bristlecone IT Services iPhone, iPad, and Mac apps use to 
 
 1. On an OS without Apple's age API, it does nothing.
 2. It asks Apple whether a check is required for this person (`requiredRegulatoryFeatures` on 26.4 and later, `isEligibleForAgeFeatures` on 26.2 and 26.3), with a 10-second deadline.
-3. Where it is required, it asks for the age range with gates 13, 16, and 18, and reads the category (under 13, 13 to 15, 16 to 17, 18 and over) and whether a parent set it.
+3. Where it is required, and on every Mac running macOS 26.2 or later, it asks for the age range with gates 13, 16, and 18, and reads the category (under 13, 13 to 15, 16 to 17, 18 and over) and whether a parent set it.
 4. It applies the app's rule and returns full access, server features off, or blocked.
 5. It keeps nothing but the rule, a yes-or-no result, and the date. The age range is never written to disk, sent anywhere, or logged. It asks Apple again only after a year, or when the app calls `forgetStoredResult()`.
 
@@ -19,6 +19,8 @@ One shared check that Bristlecone IT Services iPhone, iPad, and Mac apps use to 
 | Declined to share | Full | Server features off | Blocked |
 | Age request failed (not stored; asks again next launch) | Full | Server features off | Blocked |
 | Eligibility question failed (not stored; asks again next launch) | Full | Full | Full |
+
+On a Mac the check asks even where Apple says none is required, because Apple's eligibility answer is always false on macOS and California's law covers Macs and direct downloads. Where Apple says no check is required, declining gives full access (stored, so the Mac asks again after a year) and a failed request gives full access for that launch (not stored). Where Apple says a check is required, the table above applies.
 
 ## Requirements
 

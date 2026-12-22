@@ -67,6 +67,31 @@ private func signal(_ category: AgeCategory) -> AgeSignal {
     }
 }
 
+@Suite struct MacWhereNotRequiredTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func declinedGivesFullAccessAndIsStoredUnrestricted() {
+        for rule in AgeRule.allCases {
+            #expect(AgeCheckPolicy.decide(rule: rule, outcome: .declinedWhereNotRequired) == AgeDecision(access: .full, reason: .declined))
+            #expect(AgeCheckPolicy.record(rule: rule, outcome: .declinedWhereNotRequired, now: now)
+                    == AgeCheckRecord(rule: rule, restricted: false, checkedAt: now))
+        }
+    }
+
+    @Test func failedGivesFullAccessAndIsNotStored() {
+        for rule in AgeRule.allCases {
+            #expect(AgeCheckPolicy.decide(rule: rule, outcome: .requestFailedWhereNotRequired) == AgeDecision(access: .full, reason: .unavailable))
+            #expect(AgeCheckPolicy.record(rule: rule, outcome: .requestFailedWhereNotRequired, now: now) == nil)
+        }
+    }
+
+    @Test func sharedStillAppliesTheRule() {
+        #expect(AgeCheckPolicy.decide(rule: .serverFeaturesOffUnder13, outcome: .shared(signal(.under13))).access == .serverFeaturesOff)
+        #expect(AgeCheckPolicy.record(rule: .serverFeaturesOffUnder13, outcome: .shared(signal(.under13)), now: now)
+                == AgeCheckRecord(rule: .serverFeaturesOffUnder13, restricted: true, checkedAt: now))
+    }
+}
+
 @Suite struct StoredRecordTests {
     let start = Date(timeIntervalSince1970: 1_800_000_000)
 
