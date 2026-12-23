@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-23)
 
 - New setting `askWhereNotRequired` (`.never` by default, `.onMac`, or `.everywhere`): ask for the age range even where Apple says no check is required, as California's law needs for Mac apps in a covered application store. It asks only for a United States App Store country (or when the country can't be read), runs from 26.0, and still asks when Apple's requirement question fails. `.onMac` includes Mac Catalyst apps and iPhone and iPad apps running on a Mac.
 - Where no check is required, not sharing gives full access: a decline is stored for a year, Apple's `notAvailable` error for 30 days, and other failures aren't stored. A stored decline ends early if a check becomes required.
