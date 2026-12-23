@@ -7,7 +7,8 @@ public struct AgeDecision: Sendable, Equatable {
         case notRequired
         /// Apple shared the age range just now.
         case checked
-        /// The person declined to share in a region that requires the check.
+        /// The person declined to share. Restricted where the check is required; full access where Apple says it isn't
+        /// and the app asked anyway (`AskWhereNotRequired`).
         case declined
         /// The answer comes from the stored yes-or-no result of an earlier check (no new request to Apple).
         case stored
@@ -34,6 +35,9 @@ public enum AgeCheckOutcome: Sendable, Equatable {
     case shared(AgeSignal)
     /// The check is required and the person declined.
     case declined
-    /// The check is required and the age request failed.
+    /// The check is required and the age request failed (Apple's `notAvailable` error included).
     case requestFailed
+    /// Apple says no check is required, or couldn't say (`requirementKnown` false), the app asked anyway
+    /// (`AskWhereNotRequired`), and the person didn't share.
+    case askedWhereNotRequired(UnrequiredAnswer, requirementKnown: Bool)
 }

@@ -67,6 +67,77 @@ private func signal(_ category: AgeCategory) -> AgeSignal {
     }
 }
 
+@Suite struct AskWhereNotRequiredTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func declinedGivesFullAccessAndIsStoredForAYear() {
+        for rule in AgeRule.allCases {
+            let outcome = AgeCheckOutcome.askedWhereNotRequired(.declined, requirementKnown: true)
+            #expect(AgeCheckPolicy.decide(rule: rule, outcome: outcome) == AgeDecision(access: .full, reason: .declined))
+            let record = AgeCheckPolicy.record(rule: rule, outcome: outcome, now: now)
+            #expect(record == AgeCheckRecord(rule: rule, restricted: false, checkedAt: now, reaskIfRequired: true))
+            #expect(record?.recheckInterval == AgeCheckPolicy.recheckInterval)
+        }
+    }
+
+    @Test func notAvailableCountsAsDeclinedForThirtyDays() {
+        let outcome = AgeCheckOutcome.askedWhereNotRequired(.notAvailable, requirementKnown: true)
+        #expect(AgeCheckPolicy.decide(rule: .serverFeaturesOffUnder13, outcome: outcome) == AgeDecision(access: .full, reason: .declined))
+        let record = AgeCheckPolicy.record(rule: .serverFeaturesOffUnder13, outcome: outcome, now: now)
+        #expect(record?.recheckInterval == AgeCheckPolicy.notAvailableRecheckInterval)
+        #expect(record?.reaskIfRequired == true)
+        #expect(AgeCheckPolicy.storedRecordIsCurrent(record, rule: .serverFeaturesOffUnder13, now: now.addingTimeInterval(29 * 86_400)))
+        #expect(!AgeCheckPolicy.storedRecordIsCurrent(record, rule: .serverFeaturesOffUnder13, now: now.addingTimeInterval(30 * 86_400)))
+    }
+
+    @Test func failedGivesFullAccessAndIsNotStored() {
+        for rule in AgeRule.allCases {
+            let outcome = AgeCheckOutcome.askedWhereNotRequired(.failed, requirementKnown: true)
+            #expect(AgeCheckPolicy.decide(rule: rule, outcome: outcome) == AgeDecision(access: .full, reason: .unavailable))
+            #expect(AgeCheckPolicy.record(rule: rule, outcome: outcome, now: now) == nil)
+        }
+    }
+
+    @Test func unknownRequirementStoresNothing() {
+        for answer in [UnrequiredAnswer.declined, .notAvailable, .failed] {
+            let outcome = AgeCheckOutcome.askedWhereNotRequired(answer, requirementKnown: false)
+            #expect(AgeCheckPolicy.decide(rule: .serverFeaturesOffUnder13, outcome: outcome).access == .full)
+            #expect(AgeCheckPolicy.record(rule: .serverFeaturesOffUnder13, outcome: outcome, now: now) == nil)
+        }
+    }
+
+    @Test func storedDeclineEndsWhenACheckBecomesRequired() {
+        let decline = AgeCheckRecord(rule: .serverFeaturesOffUnder13, restricted: false, checkedAt: now, reaskIfRequired: true)
+        #expect(AgeCheckPolicy.storedRecordStands(decline, requirement: .notRequired))
+        #expect(AgeCheckPolicy.storedRecordStands(decline, requirement: .unknown))
+        #expect(!AgeCheckPolicy.storedRecordStands(decline, requirement: .required))
+        let shared = AgeCheckRecord(rule: .serverFeaturesOffUnder13, restricted: false, checkedAt: now)
+        #expect(AgeCheckPolicy.storedRecordStands(shared, requirement: .required))
+    }
+
+    @Test func sharedStillAppliesTheRule() {
+        #expect(AgeCheckPolicy.decide(rule: .serverFeaturesOffUnder13, outcome: .shared(signal(.under13))).access == .serverFeaturesOff)
+        #expect(AgeCheckPolicy.record(rule: .serverFeaturesOffUnder13, outcome: .shared(signal(.under13)), now: now)
+                == AgeCheckRecord(rule: .serverFeaturesOffUnder13, restricted: true, checkedAt: now))
+    }
+
+    @Test func whenToAsk() {
+        // Required: always, whatever the setting or place.
+        #expect(AgeCheckPolicy.shouldAsk(requirement: .required, setting: .never, onMac: false, storefrontCountry: "GBR"))
+        // Off by default.
+        for requirement in [AgeCheckRequirement.notRequired, .unknown] {
+            #expect(!AgeCheckPolicy.shouldAsk(requirement: requirement, setting: .never, onMac: true, storefrontCountry: "USA"))
+        }
+        // onMac covers Macs only.
+        #expect(AgeCheckPolicy.shouldAsk(requirement: .notRequired, setting: .onMac, onMac: true, storefrontCountry: "USA"))
+        #expect(!AgeCheckPolicy.shouldAsk(requirement: .notRequired, setting: .onMac, onMac: false, storefrontCountry: "USA"))
+        #expect(AgeCheckPolicy.shouldAsk(requirement: .unknown, setting: .everywhere, onMac: false, storefrontCountry: "USA"))
+        // United States storefront only; an unreadable storefront asks.
+        #expect(!AgeCheckPolicy.shouldAsk(requirement: .notRequired, setting: .everywhere, onMac: true, storefrontCountry: "CAN"))
+        #expect(AgeCheckPolicy.shouldAsk(requirement: .notRequired, setting: .onMac, onMac: true, storefrontCountry: nil))
+    }
+}
+
 @Suite struct StoredRecordTests {
     let start = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -87,7 +158,15 @@ private func signal(_ category: AgeCategory) -> AgeSignal {
     @Test func recordHoldsNoAgeData() throws {
         let record = AgeCheckRecord(rule: .serverFeaturesOffUnder13, restricted: true, checkedAt: start)
         let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any]
-        #expect(Set(json?.keys ?? [:].keys) == ["rule", "restricted", "checkedAt"])
+        #expect(Set(json?.keys ?? [:].keys) == ["rule", "restricted", "checkedAt", "recheckInterval", "reaskIfRequired"])
+    }
+
+    @Test func recordsFromVersion010StillDecode() throws {
+        let old = Data(#"{"rule":"serverFeaturesOffUnder13","restricted":true,"checkedAt":0}"#.utf8)
+        let record = try JSONDecoder().decode(AgeCheckRecord.self, from: old)
+        #expect(record == AgeCheckRecord(rule: .serverFeaturesOffUnder13, restricted: true, checkedAt: Date(timeIntervalSinceReferenceDate: 0)))
+        #expect(record.recheckInterval == AgeCheckPolicy.recheckInterval)
+        #expect(!record.reaskIfRequired)
     }
 
     @Test func inMemoryStoreRoundTrips() {
