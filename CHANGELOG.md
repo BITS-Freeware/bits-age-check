@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- Apple's age request no longer waits forever when the app's window is busy. UIKit presents nothing while a sheet is being presented or closed, and Apple's request then never returned. `run(from:)` now waits for the anchor to settle, asks from the topmost screen above it, and counts the request as failed if Apple's sheet doesn't appear within `presentationTimeout` (15 seconds by default). A failed request isn't stored, so the app can call `run(from:)` again. While anything is on screen there is no deadline.
+- New property `presentationTimeout`.
+
 ## 0.2.0 (2026-12-23)
 
 - New setting `askWhereNotRequired` (`.never` by default, `.onMac`, or `.everywhere`): ask for the age range even where Apple says no check is required, as California's law needs for Mac apps in a covered application store. It asks only for a United States App Store country (or when the country can't be read), runs from 26.0, and still asks when Apple's requirement question fails. `.onMac` includes Mac Catalyst apps and iPhone and iPad apps running on a Mac.

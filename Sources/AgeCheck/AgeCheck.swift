@@ -21,6 +21,10 @@ public final class AgeCheck {
     private let now: @Sendable () -> Date
     /// Seconds to wait for Apple's eligibility answer before giving up for this launch.
     public var eligibilityTimeout: Double = 10
+    /// Seconds to wait for Apple's age request to show its sheet: first for the anchor to finish presenting or closing
+    /// anything, then for the sheet to appear. If it doesn't, the request counts as failed, which isn't stored, so the
+    /// app can call `run(from:)` again. Once the sheet is up there is no deadline.
+    public var presentationTimeout: Double = 15
 
     public init(
         rule: AgeRule,
@@ -118,6 +122,21 @@ public final class AgeCheck {
             if required { return answer == .declined ? .declined : .requestFailed }
             return .askedWhereNotRequired(answer, requirementKnown: requirement != .unknown)
         }
+        let presenter = await Presentation.settledAnchor(from: anchor, timeout: presentationTimeout)
+        return await Presentation.whenPresented(from: anchor, timeout: presentationTimeout, abandoned: notShared(.failed)) {
+            await Self.requestAgeRange(from: presenter, notShared: notShared)
+        }
+        #else
+        return .notRequired
+        #endif
+    }
+
+    #if canImport(DeclaredAgeRange)
+    @available(iOS 26.0, macOS 26.0, *)
+    private static func requestAgeRange(
+        from anchor: AgeCheckAnchor,
+        notShared: (UnrequiredAnswer) -> AgeCheckOutcome
+    ) async -> AgeCheckOutcome {
         do {
             let response = try await AgeRangeService.shared.requestAgeRange(
                 ageGates: AgeCategory.ageGates.0, AgeCategory.ageGates.1, AgeCategory.ageGates.2,
@@ -149,12 +168,8 @@ public final class AgeCheck {
         } catch {
             return notShared(.failed)
         }
-        #else
-        return .notRequired
-        #endif
     }
 
-    #if canImport(DeclaredAgeRange)
     @available(iOS 26.2, macOS 26.2, *)
     private func checkRequired() async throws -> Bool {
         if #available(iOS 26.4, macOS 26.4, *) {
