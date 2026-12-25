@@ -29,7 +29,7 @@ enum Presentation {
     /// Runs Apple's request, and returns `abandoned` instead once the screen has stayed as it was before the request for
     /// `timeout` seconds: Apple's sheet never appeared, or it was closed and the request still didn't return. The
     /// abandoned request isn't awaited, so a request that never returns can't hold the app.
-    static func whenPresented<T>(
+    static func whenPresented<T: Sendable>(
         from anchor: AgeCheckAnchor,
         timeout: Double,
         abandoned: T,
@@ -115,7 +115,7 @@ enum Presentation {
 }
 
 @MainActor
-private final class MainActorResumeOnce<T> {
+private final class MainActorResumeOnce<T: Sendable> {
     private var continuation: CheckedContinuation<T, Never>?
 
     init(_ continuation: CheckedContinuation<T, Never>) { self.continuation = continuation }
