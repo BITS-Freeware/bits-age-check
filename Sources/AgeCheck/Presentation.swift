@@ -81,7 +81,7 @@ enum Presentation {
         let top: ObjectIdentifier
         let active: Bool
 
-        init(_ anchor: UIViewController) {
+        @MainActor init(_ anchor: UIViewController) {
             top = ObjectIdentifier(topmost(anchor))
             active = UIApplication.shared.applicationState == .active
         }
@@ -104,7 +104,7 @@ enum Presentation {
         let windows: Int
         let active: Bool
 
-        init(_ anchor: NSWindow) {
+        @MainActor init(_ anchor: NSWindow) {
             top = ObjectIdentifier(topmost(anchor))
             key = NSApp.keyWindow.map(ObjectIdentifier.init)
             windows = NSApp.windows.count
